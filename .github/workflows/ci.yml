@@ -1,0 +1,66 @@
+
+name: Location Service CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build and Test Location Service
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:17-3.7
+        env:
+          POSTGRES_DB: buildsphere_location
+          POSTGRES_USER: buildsphere
+          POSTGRES_PASSWORD: ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U buildsphere -d buildsphere_location"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set Up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Verify Java and Maven
+        run: |
+          java -version
+          mvn -version
+
+      - name: Build and Run Tests
+        env:
+          JAVA_TOOL_OPTIONS: "-Duser.timezone=UTC"
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/buildsphere_location
+          SPRING_DATASOURCE_USERNAME: buildsphere
+          SPRING_DATASOURCE_PASSWORD: ci_password
+        run: mvn -B clean verify
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: location-service-test-reports
+          path: target/surefire-reports/
+          if-no-files-found: ignore
